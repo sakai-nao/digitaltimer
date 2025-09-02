@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>発表会タイマー 45→15 ×3</title>
+  <style>
+    :root {
+      --bg: #0f172a;         /* slate-900 */
+      --panel: #111827;      /* gray-900 */
+      --text: #e5e7eb;       /* gray-200 */
+      --muted: #94a3b8;      /* slate-400 */
+      --present: #16a34a;    /* green-600 */
+      --evaluate: #2563eb;   /* blue-600 */
+      --accent: #f59e0b;     /* amber-500 */
+      --danger: #ef4444;     /* red-500 */
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans JP", Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-height: 100vh;
+    }
+    header, footer { padding: 10px 16px; background: #0b1220; border-bottom: 1px solid #1f2937; }
+    header h1 { font-size: clamp(16px, 2.5vw, 22px); margin: 0; }
+
+    .container { display: grid; place-items: center; padding: 16px; gap: 16px; }
+    .stage { width: min(1200px, 95vw); background: var(--panel); border-radius: 20px; padding: clamp(16px, 3vw, 28px); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+
+    .row { display: grid; gap: 12px; }
+    .row.cols { grid-template-columns: 1fr auto; align-items: center; }
+
+    .label { font-size: clamp(18px, 3.5vw, 28px); letter-spacing: .04em; }
+    .phase { display: inline-grid; grid-auto-flow: column; gap: 10px; align-items: center; font-weight: 700; }
+    .pill { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: clamp(14px, 2.2vw, 18px); line-height: 1; background: #1f2937; color: var(--text); }
+    .pill.present { background: color-mix(in lab, var(--present) 35%, #000 65%); }
+    .pill.evaluate { background: color-mix(in lab, var(--evaluate) 35%, #000 65%); }
+
+    .big { text-align: center; font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: .02em; font-size: clamp(48px, 16vw, 160px); margin: 8px 0 0; }
+    .sub { text-align: center; color: var(--muted); font-size: clamp(14px, 2.4vw, 18px); margin-top: 4px; }
+
+    .bar { margin-top: 14px; height: clamp(14px, 1.6vw, 18px); width: 100%; background: #0b1220; border-radius: 999px; overflow: hidden; outline: 1px solid #1f2937; }
+    .fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--present), var(--accent)); transition: width .1s linear, background .2s ease; }
+
+    .controls { display: grid; grid-auto-flow: column; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+    button { appearance: none; border: 0; padding: 12px 18px; border-radius: 12px; background: #1f2937; color: var(--text); font-weight: 700; font-size: clamp(14px, 2.2vw, 18px); cursor: pointer; }
+    button.primary { background: var(--accent); color: #0b1220; }
+    button.warn { background: var(--danger); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+
+    details.settings { margin-top: 12px; }
+    details.settings summary { cursor: pointer; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .field { display: grid; gap: 6px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input, .field input[type="range"] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1220; color: var(--text); font-size: 16px; text-align: right; }
+    .field input[type="range"] { padding: 0; height: 36px; }
+
+    .hint { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>発表会タイマー 45秒発表 → 15秒評価 × 3ラウンド</h1>
+  </header>
+
+  <main class="container">
+    <section class="stage" id="app">
+      <div class="row cols">
+        <div class="label">
+          <span class="phase">
+            <span class="pill" id="phasePill">待機</span>
+            <span id="roundInfo" class="pill">0 / 3</span>
+          </span>
+        </div>
+        <div class="label" style="justify-self:end; color:var(--muted);">
+          ショートカット: [S]開始/再開, [P]一時停止, [R]リセット, [F]全画面
+        </div>
+      </div>
+
+      <div class="big" id="time">00:45</div>
+      <div class="sub" id="subLabel">開始を押してください</div>
+      <div class="bar"><div class="fill" id="fill"></div></div>
+
+      <div class="controls">
+        <button id="startBtn" class="primary">開始 / 再開</button>
+        <button id="pauseBtn">一時停止</button>
+        <button id="resetBtn" class="warn">リセット</button>
+      </div>
+
+      <details class="settings">
+        <summary>設定（授業に合わせて変更可）</summary>
+        <div class="grid">
+          <div class="field"><label>発表秒数</label><input id="presentSec" type="number" min="1" value="45"></div>
+          <div class="field"><label>評価秒数</label><input id="evaluateSec" type="number" min="1" value="15"></div>
+          <div class="field"><label>ラウンド数</label><input id="rounds" type="number" min="1" value="3"></div>
+          <div class="field"><label>BGM音量</label><input id="bgmVol" type="range" min="0" max="100" value="20"></div>
+          <div class="field"><label>&nbsp;</label><button id="toggleBGM">BGM: ON</button></div>
+          <div class="field"><label>&nbsp;</label><button id="toggleBeep">ベル: ON</button></div>
+        </div>
+        <div class="controls" style="margin-top:12px;">
+          <button id="applyBtn">設定を適用</button>
+        </div>
+        <div class="hint">※ 最初に何かのボタンを押すまでBGM・ベルは鳴りません（ブラウザの自動再生制限）。</div>
+      </details>
+    </section>
+  </main>
+
+  <!-- BGM Audio Elements -->
+  <audio id="trainingBGM" preload="auto">
+    <source src="トレーニングメニュー.mp3" type="audio/mpeg">
+  </audio>
+  <audio id="intervalBGM" preload="auto">
+    <source src="夜明けはすぐそこに.mp3" type="audio/mpeg">
+  </audio>
+
+  <footer>
+    <div style="font-size:12px; color:var(--muted);">色: 発表=緑 / 評価=青。BGMは開始時=トレーニングメニュー、インターバル中=夜明けはすぐそこにに自動切替。</div>
+  </footer>
+
+  <script>
+    const els = {
+      phasePill: document.getElementById('phasePill'),
+      roundInfo: document.getElementById('roundInfo'),
+      time: document.getElementById('time'),
+      sub: document.getElementById('subLabel'),
+      fill: document.getElementById('fill'),
+      start: document.getElementById('startBtn'),
+      pause: document.getElementById('pauseBtn'),
+      reset: document.getElementById('resetBtn'),
+      presentSec: document.getElementById('presentSec'),
+      evaluateSec: document.getElementById('evaluateSec'),
+      rounds: document.getElementById('rounds'),
+      apply: document.getElementById('applyBtn'),
+      toggleBeep: document.getElementById('toggleBeep'),
+      toggleBGM: document.getElementById('toggleBGM'),
+      bgmVol: document.getElementById('bgmVol'),
+      trainingBGM: document.getElementById('trainingBGM'),
+      intervalBGM: document.getElementById('intervalBGM'),
+    };
+
+    const state = {
+      config: { presentSec: 45, evaluateSec: 15, rounds: 3 },
+      timeline: [],
+      idx: 0,
+      remainingMs: 0,
+      segmentMs: 0,
+      running: false,
+      lastTick: 0,
+      audioCtx: null,
+      beepOn: true,
+      bgmOn: true,
+      bgmGain: null,
+      bgmNodes: [],
+      bgmTargetGain: 0.2,
+      currentBGM: null,
+    };
+
+    function buildTimeline() {
+      state.timeline = [];
+      for (let i = 1; i <= state.config.rounds; i++) {
+        state.timeline.push({ key: `present-${i}`, label: '発表', type: 'present', seconds: state.config.presentSec, round: i });
+        state.timeline.push({ key: `evaluate-${i}`, label: '評価', type: 'evaluate', seconds: state.config.evaluateSec, round: i });
+      }
+    }
+
+    function fmt(ms) {
+      const total = Math.max(0, Math.ceil(ms / 1000));
+      const m = Math.floor(total / 60).toString().padStart(2, '0');
+      const s = (total % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function setPhaseUI(seg) {
+      els.phasePill.textContent = seg ? seg.label : '待機';
+      els.phasePill.className = 'pill ' + (seg ? seg.type : '');
+      els.roundInfo.textContent = seg ? `${seg.round} / ${state.config.rounds}` : `0 / ${state.config.rounds}`;
+      if (seg) {
+        document.documentElement.style.setProperty('--accent', seg.type === 'present' ? '#16a34a' : '#2563eb');
+        els.sub.textContent = `${seg.label}中`;
+      } else {
+        els.sub.textContent = '開始を押してください';
+      }
+    }
+
+    function updateFill() {
+      const p = state.segmentMs > 0 ? 1 - (state.remainingMs / state.segmentMs) : 0;
+      els.fill.style.width = `${Math.min(100, Math.max(0, p * 100))}%`;
+      els.fill.style.background = state.timeline[state.idx]?.type === 'present'
+        ? 'linear-gradient(90deg, #16a34a, #f59e0b)'
+        : 'linear-gradient(90deg, #2563eb, #f59e0b)';
+    }
+
+    function initSegment(i) {
+      state.idx = i;
+      const seg = state.timeline[state.idx];
+      if (!seg) { finishAll(); return; }
+      state.segmentMs = seg.seconds * 1000;
+      state.remainingMs = state.segmentMs;
+      setPhaseUI(seg);
+      els.time.textContent = fmt(state.remainingMs);
+      updateFill();
+      // 未開始時はBGMを鳴らさない
+    }
+
+    function finishAll() {
+      state.running = false;
+      setPhaseUI(null);
+      els.sub.textContent = '全ラウンド終了';
+      els.time.textContent = '完了';
+      els.fill.style.width = '100%';
+      stopBGM(true);
+      chime(3);
+    }
+
+    function tick(ts) {
+      if (!state.running) return;
+      if (!state.lastTick) state.lastTick = ts;
+      const dt = ts - state.lastTick;
+      state.lastTick = ts;
+
+      state.remainingMs -= dt;
+      if (state.remainingMs <= 0) {
+        tone(880, 140);
+        nextSegment();
+      } else {
+        els.time.textContent = fmt(state.remainingMs);
+        updateFill();
+        requestAnimationFrame(tick);
+      }
+    }
+
+    function nextSegment() {
+      state.idx += 1;
+      const seg = state.timeline[state.idx];
+      if (!seg) { finishAll(); return; }
+      initSegment(state.idx);
+      applyBGMForCurrentSegment();
+      requestAnimationFrame((t)=>{ state.lastTick = t; requestAnimationFrame(tick); });
+    }
+
+    function start() {
+      if (state.running) return;
+      if (state.timeline.length === 0) {
+        buildTimeline();
+        initSegment(0);
+      }
+      state.running = true;
+      state.lastTick = 0;
+      resumeCtx();
+      // BGMを再開（現在のセグメントに応じて）
+      if (state.bgmOn && state.timeline[state.idx]) {
+        startBGM(state.timeline[state.idx].type);
+      }
+      tone(660, 120);
+      requestAnimationFrame(tick);
+    }
+
+    function pause() {
+      state.running = false;
+      state.lastTick = 0;
+      stopBGM(true); // 即座に停止
+    }
+
+    function reset() {
+      pause();
+      buildTimeline();
+      initSegment(0);
+    }
+
+    function applySettings() {
+      const p = Math.max(1, parseInt(els.presentSec.value || '45', 10));
+      const e = Math.max(1, parseInt(els.evaluateSec.value || '15', 10));
+      const r = Math.max(1, parseInt(els.rounds.value || '3', 10));
+      state.config = { presentSec: p, evaluateSec: e, rounds: r };
+      state.bgmTargetGain = (parseInt(els.bgmVol.value, 10) || 0) / 100 * 0.6;
+      reset();
+    }
+
+    // ======= WebAudio 基本 =======
+    function ensureCtx() {
+      if (!state.audioCtx) {
+        try { state.audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+        catch { state.audioCtx = null; }
+      }
+      return state.audioCtx;
+    }
+    function resumeCtx() {
+      const ctx = ensureCtx();
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+
+    function tone(freq = 880, dur = 120, vol = 0.25) {
+      if (!state.beepOn) return;
+      const ctx = resumeCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = 0;
+      osc.connect(gain).connect(ctx.destination);
+      const t0 = ctx.currentTime;
+      gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(0.05, dur/1000));
+      osc.start();
+      osc.stop(t0 + Math.max(0.06, dur/1000 + 0.02));
+    }
+
+    function chime(n = 2) {
+      if (!state.beepOn) return;
+      let i = 0;
+      const seq = () => {
+        if (i >= n) return;
+        tone(880 + i*120, 140, 0.3);
+        i++;
+        setTimeout(seq, 220);
+      };
+      seq();
+    }
+
+    // ======= BGM =======
+    function startBGM(kind = 'present') {
+      if (!state.bgmOn) return;
+      
+      // Stop any currently playing BGM
+      stopBGM(true);
+      
+      // Set volume based on slider
+      const volume = (parseInt(els.bgmVol.value, 10) || 20) / 100;
+      
+      if (kind === 'present') {
+        // Play training menu BGM for presentation phase
+        els.trainingBGM.volume = volume;
+        els.trainingBGM.currentTime = 0;
+        els.trainingBGM.loop = true;
+        els.trainingBGM.play().catch(() => {});
+        state.currentBGM = els.trainingBGM;
+      } else {
+        // Play interval BGM for evaluation phase
+        els.intervalBGM.volume = volume;
+        els.intervalBGM.currentTime = 0;
+        els.intervalBGM.loop = true;
+        els.intervalBGM.play().catch(() => {});
+        state.currentBGM = els.intervalBGM;
+      }
+    }
+
+    function stopBGM(immediate = false) {
+      if (state.currentBGM) {
+        if (immediate) {
+          state.currentBGM.pause();
+          state.currentBGM.currentTime = 0;
+          state.currentBGM.loop = false;
+        } else {
+          // Fade out over 0.5 seconds
+          const originalVolume = state.currentBGM.volume;
+          const fadeOutDuration = 500; // 0.5 seconds
+          const fadeOutSteps = 10;
+          const volumeStep = originalVolume / fadeOutSteps;
+          const stepDuration = fadeOutDuration / fadeOutSteps;
+          
+          const fadeOut = setInterval(() => {
+            if (state.currentBGM && state.currentBGM.volume > volumeStep) {
+              state.currentBGM.volume -= volumeStep;
+            } else {
+              if (state.currentBGM) {
+                state.currentBGM.pause();
+                state.currentBGM.currentTime = 0;
+                state.currentBGM.volume = originalVolume;
+                state.currentBGM.loop = false;
+              }
+              clearInterval(fadeOut);
+            }
+          }, stepDuration);
+        }
+        state.currentBGM = null;
+      }
+    }
+
+    function applyBGMForCurrentSegment() {
+      if (!state.running) { stopBGM(true); return; }
+      const seg = state.timeline[state.idx];
+      if (!seg) { stopBGM(true); return; }
+      if (!state.bgmOn) { stopBGM(true); return; }
+      startBGM(seg.type);
+    }
+
+    // ======= Bindings =======
+    els.start.addEventListener('click', start);
+    els.pause.addEventListener('click', pause);
+    els.reset.addEventListener('click', reset);
+    els.apply.addEventListener('click', applySettings);
+
+    els.toggleBeep.addEventListener('click', () => {
+      state.beepOn = !state.beepOn;
+      els.toggleBeep.textContent = `ベル: ${state.beepOn ? 'ON' : 'OFF'}`;
+      if (state.beepOn) tone(660, 120);
+    });
+
+    els.toggleBGM.addEventListener('click', () => {
+      state.bgmOn = !state.bgmOn;
+      els.toggleBGM.textContent = `BGM: ${state.bgmOn ? 'ON' : 'OFF'}`;
+      if (state.bgmOn && state.running) { applyBGMForCurrentSegment(); } else { stopBGM(true); }
+    });
+
+    els.bgmVol.addEventListener('input', () => {
+      const volume = (parseInt(els.bgmVol.value, 10) || 0) / 100;
+      if (state.currentBGM) {
+        state.currentBGM.volume = volume;
+      }
+    });
+
+    // 初期化
+    buildTimeline();
+    initSegment(0);
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 's') { start(); }
+      if (k === 'p') { pause(); }
+      if (k === 'r') { reset(); }
+      if (k === 'f') { toggleFullscreen(); }
+    });
+
+    function toggleFullscreen() {
+      const target = document.documentElement;
+      if (!document.fullscreenElement) target.requestFullscreen().catch(()=>{}); else document.exitFullscreen().catch(()=>{});
+    }
+  </script>
+</body>
+</html>
