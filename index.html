@@ -57,8 +57,16 @@
     .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
     .field { display: grid; gap: 6px; }
     .field label { font-size: 12px; color: var(--muted); }
-    .field input, .field input[type="range"] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1220; color: var(--text); font-size: 16px; text-align: right; }
+    .field input, .field input[type="range"] {
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid #334155; background: #0b1220; color: var(--text);
+      font-size: 16px; text-align: right;
+    }
     .field input[type="range"] { padding: 0; height: 36px; }
+    /* 発表者名入力は幅いっぱい */
+    .speaker-field input {
+      text-align: left;
+    }
 
     .hint { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
   </style>
@@ -94,14 +102,45 @@
 
       <details class="settings">
         <summary>設定（授業に合わせて変更可）</summary>
+
+        <!-- 上段：時間・ラウンド・BGMなど -->
         <div class="grid">
-          <div class="field"><label>発表秒数</label><input id="presentSec" type="number" min="1" value="45"></div>
-          <div class="field"><label>評価秒数</label><input id="evaluateSec" type="number" min="1" value="15"></div>
-          <div class="field"><label>ラウンド数</label><input id="rounds" type="number" min="1" value="3"></div>
-          <div class="field"><label>BGM音量</label><input id="bgmVol" type="range" min="0" max="100" value="20"></div>
-          <div class="field"><label>&nbsp;</label><button id="toggleBGM">BGM: ON</button></div>
-          <div class="field"><label>&nbsp;</label><button id="toggleBeep">ベル: ON</button></div>
+          <div class="field">
+            <label>発表秒数</label>
+            <input id="presentSec" type="number" min="1" value="45">
+          </div>
+          <div class="field">
+            <label>評価秒数</label>
+            <input id="evaluateSec" type="number" min="1" value="15">
+          </div>
+          <div class="field">
+            <label>ラウンド数</label>
+            <input id="rounds" type="number" min="1" value="3">
+          </div>
+          <div class="field">
+            <label>BGM音量</label>
+            <input id="bgmVol" type="range" min="0" max="100" value="20">
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="toggleBGM">BGM: ON</button>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="toggleBeep">ベル: ON</button>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="loopBtn">ループ: OFF</button>
+          </div>
         </div>
+
+        <!-- 下段：発表者名（幅いっぱい） -->
+        <div class="field speaker-field" style="margin-top:10px;">
+          <label>ラウンドごとの発表者名（カンマ区切り）</label>
+          <input id="speakerNames" type="text" placeholder="例）Aさん,Bさん,Cさん">
+        </div>
+
         <div class="controls" style="margin-top:12px;">
           <button id="applyBtn">設定を適用</button>
         </div>
@@ -119,7 +158,7 @@
   </audio>
 
   <footer>
-    <div style="font-size:12px; color:var(--muted);">色: 発表=緑 / 評価=青。BGMは開始時=トレーニングメニュー、インターバル中=夜明けはすぐそこにに自動切替。</div>
+    <div style="font-size:12px; color:var(--muted);">色: 発表=緑 / 評価=青。BGMは発表中=トレーニングメニュー、評価中=夜明けはすぐそこに に自動切替。</div>
   </footer>
 
   <script>
@@ -135,16 +174,18 @@
       presentSec: document.getElementById('presentSec'),
       evaluateSec: document.getElementById('evaluateSec'),
       rounds: document.getElementById('rounds'),
+      speakerNames: document.getElementById('speakerNames'),
       apply: document.getElementById('applyBtn'),
       toggleBeep: document.getElementById('toggleBeep'),
       toggleBGM: document.getElementById('toggleBGM'),
+      loopBtn: document.getElementById('loopBtn'),
       bgmVol: document.getElementById('bgmVol'),
       trainingBGM: document.getElementById('trainingBGM'),
       intervalBGM: document.getElementById('intervalBGM'),
     };
 
     const state = {
-      config: { presentSec: 45, evaluateSec: 15, rounds: 3 },
+      config: { presentSec: 45, evaluateSec: 15, rounds: 3, speakers: [] },
       timeline: [],
       idx: 0,
       remainingMs: 0,
@@ -154,17 +195,32 @@
       audioCtx: null,
       beepOn: true,
       bgmOn: true,
-      bgmGain: null,
-      bgmNodes: [],
       bgmTargetGain: 0.2,
       currentBGM: null,
+      loop: false,
     };
 
     function buildTimeline() {
       state.timeline = [];
+      const speakers = state.config.speakers || [];
       for (let i = 1; i <= state.config.rounds; i++) {
-        state.timeline.push({ key: `present-${i}`, label: '発表', type: 'present', seconds: state.config.presentSec, round: i });
-        state.timeline.push({ key: `evaluate-${i}`, label: '評価', type: 'evaluate', seconds: state.config.evaluateSec, round: i });
+        const speakerName = speakers[i - 1] || `第${i}ラウンド`;
+        state.timeline.push({
+          key: `present-${i}`,
+          label: `発表：${speakerName}`,
+          type: 'present',
+          seconds: state.config.presentSec,
+          round: i,
+          speakerName
+        });
+        state.timeline.push({
+          key: `evaluate-${i}`,
+          label: `評価：${speakerName}`,
+          type: 'evaluate',
+          seconds: state.config.evaluateSec,
+          round: i,
+          speakerName
+        });
       }
     }
 
@@ -179,9 +235,10 @@
       els.phasePill.textContent = seg ? seg.label : '待機';
       els.phasePill.className = 'pill ' + (seg ? seg.type : '');
       els.roundInfo.textContent = seg ? `${seg.round} / ${state.config.rounds}` : `0 / ${state.config.rounds}`;
+      // 中央のテキストは「待機時のみ」表示
       if (seg) {
+        els.sub.textContent = '';
         document.documentElement.style.setProperty('--accent', seg.type === 'present' ? '#16a34a' : '#2563eb');
-        els.sub.textContent = `${seg.label}中`;
       } else {
         els.sub.textContent = '開始を押してください';
       }
@@ -204,13 +261,24 @@
       setPhaseUI(seg);
       els.time.textContent = fmt(state.remainingMs);
       updateFill();
-      // 未開始時はBGMを鳴らさない
     }
 
     function finishAll() {
+      if (state.loop) {
+        // ループONなら最初から再開
+        state.idx = 0;
+        state.running = true;
+        initSegment(0);
+        applyBGMForCurrentSegment();
+        requestAnimationFrame((t) => {
+          state.lastTick = t;
+          requestAnimationFrame(tick);
+        });
+        chime(2); // 一巡した合図
+        return;
+      }
       state.running = false;
       setPhaseUI(null);
-      els.sub.textContent = '全ラウンド終了';
       els.time.textContent = '完了';
       els.fill.style.width = '100%';
       stopBGM(true);
@@ -252,7 +320,6 @@
       state.running = true;
       state.lastTick = 0;
       resumeCtx();
-      // BGMを再開（現在のセグメントに応じて）
       if (state.bgmOn && state.timeline[state.idx]) {
         startBGM(state.timeline[state.idx].type);
       }
@@ -263,7 +330,7 @@
     function pause() {
       state.running = false;
       state.lastTick = 0;
-      stopBGM(true); // 即座に停止
+      stopBGM(true);
     }
 
     function reset() {
@@ -276,7 +343,11 @@
       const p = Math.max(1, parseInt(els.presentSec.value || '45', 10));
       const e = Math.max(1, parseInt(els.evaluateSec.value || '15', 10));
       const r = Math.max(1, parseInt(els.rounds.value || '3', 10));
-      state.config = { presentSec: p, evaluateSec: e, rounds: r };
+      const speakersRaw = (els.speakerNames.value || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      state.config = { presentSec: p, evaluateSec: e, rounds: r, speakers: speakersRaw };
       state.bgmTargetGain = (parseInt(els.bgmVol.value, 10) || 0) / 100 * 0.6;
       reset();
     }
@@ -327,22 +398,17 @@
     // ======= BGM =======
     function startBGM(kind = 'present') {
       if (!state.bgmOn) return;
-      
-      // Stop any currently playing BGM
+
       stopBGM(true);
-      
-      // Set volume based on slider
       const volume = (parseInt(els.bgmVol.value, 10) || 20) / 100;
-      
+
       if (kind === 'present') {
-        // Play training menu BGM for presentation phase
         els.trainingBGM.volume = volume;
         els.trainingBGM.currentTime = 0;
         els.trainingBGM.loop = true;
         els.trainingBGM.play().catch(() => {});
         state.currentBGM = els.trainingBGM;
       } else {
-        // Play interval BGM for evaluation phase
         els.intervalBGM.volume = volume;
         els.intervalBGM.currentTime = 0;
         els.intervalBGM.loop = true;
@@ -358,13 +424,12 @@
           state.currentBGM.currentTime = 0;
           state.currentBGM.loop = false;
         } else {
-          // Fade out over 0.5 seconds
           const originalVolume = state.currentBGM.volume;
-          const fadeOutDuration = 500; // 0.5 seconds
+          const fadeOutDuration = 500;
           const fadeOutSteps = 10;
           const volumeStep = originalVolume / fadeOutSteps;
           const stepDuration = fadeOutDuration / fadeOutSteps;
-          
+
           const fadeOut = setInterval(() => {
             if (state.currentBGM && state.currentBGM.volume > volumeStep) {
               state.currentBGM.volume -= volumeStep;
@@ -406,7 +471,11 @@
     els.toggleBGM.addEventListener('click', () => {
       state.bgmOn = !state.bgmOn;
       els.toggleBGM.textContent = `BGM: ${state.bgmOn ? 'ON' : 'OFF'}`;
-      if (state.bgmOn && state.running) { applyBGMForCurrentSegment(); } else { stopBGM(true); }
+      if (state.bgmOn && state.running) {
+        applyBGMForCurrentSegment();
+      } else {
+        stopBGM(true);
+      }
     });
 
     els.bgmVol.addEventListener('input', () => {
@@ -414,6 +483,11 @@
       if (state.currentBGM) {
         state.currentBGM.volume = volume;
       }
+    });
+
+    els.loopBtn.addEventListener('click', () => {
+      state.loop = !state.loop;
+      els.loopBtn.textContent = `ループ: ${state.loop ? 'ON' : 'OFF'}`;
     });
 
     // 初期化
@@ -431,7 +505,10 @@
 
     function toggleFullscreen() {
       const target = document.documentElement;
-      if (!document.fullscreenElement) target.requestFullscreen().catch(()=>{}); else document.exitFullscreen().catch(()=>{});
+      if (!document.fullscreenElement)
+        target.requestFullscreen().catch(()=>{});
+      else
+        document.exitFullscreen().catch(()=>{});
     }
   </script>
 </body>
